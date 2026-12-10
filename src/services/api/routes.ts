@@ -82,12 +82,17 @@ router.get("/stats/:redisKey", async (req: Request, res: Response) => {
 });
 
 router.get("/codeforces/stats", async (req: Request, res: Response) => {
+  // These stats change whenever a new submission is made, so keep clients from
+  // retaining a response beyond the server-side cache window.
+  res.set("Cache-Control", "no-store");
+
   try {
     const handle = process.env.CODEFORCES_HANDLE || "diaslui";
     const apiKey = process.env.CODEFORCES_API_KEY;
     const apiSecret = process.env.CODEFORCES_API_SECRET;
 
-    const cacheKey = `site:codeforces:stats:v2:${handle}`;
+    // Bump the key version to discard the old six-hour snapshot on deploy.
+    const cacheKey = `site:codeforces:stats:v3:${handle}`;
     const cachedStats = await redis.get(cacheKey);
 
     if (cachedStats) {
@@ -240,7 +245,7 @@ router.get("/codeforces/stats", async (req: Request, res: Response) => {
         heatmap
     };
 
-    await redis.set(cacheKey, JSON.stringify(statsResult), { EX: 6 * 3600 });
+    await redis.set(cacheKey, JSON.stringify(statsResult), { EX: 15 * 60 });
 
     res.json(statsResult);
   } catch (error) {

@@ -26,7 +26,7 @@ const updateReadingProgress = () => {
 const generateTOC = () => {
   const content = document.getElementById("articleContent");
   const toc = document.getElementById("tableOfContents");
-  const headings = content.querySelectorAll("h2, h3");
+  const headings = (content.shadowRoot ?? content).querySelectorAll("h2, h3");
 
   toc.innerHTML = "";
 
@@ -53,6 +53,7 @@ const generateTOC = () => {
 
 let latexJsPromise;
 let latexAssetsLoaded = false;
+let latexStylesheets = [];
 
 class ArticleLatexMacros {
   static args = { rule: ["H", "r", "r"] };
@@ -166,14 +167,63 @@ const renderLatexArticle = async (container, source) => {
   parse(latexSource, { generator });
 
   if (!latexAssetsLoaded) {
-    document.head.appendChild(
-      generator.stylesAndScripts("https://cdn.jsdelivr.net/npm/latex.js/dist/")
-    );
+    const assetsBaseUrl = "https://cdn.jsdelivr.net/npm/latex.js/dist/";
+    const assets = generator.stylesAndScripts(assetsBaseUrl);
+    latexStylesheets = [...assets.querySelectorAll('link[rel="stylesheet"]')];
+    const baseScript = assets.querySelector("script");
+
+    ["fonts/cmu.css", "fonts/katex.css"].forEach((fontStylesheet) => {
+      const href = new URL(fontStylesheet, assetsBaseUrl).href;
+      if (!document.head.querySelector(`link[href="${href}"]`)) {
+        const link = document.createElement("link");
+        link.rel = "stylesheet";
+        link.href = href;
+        document.head.appendChild(link);
+      }
+    });
+
+    if (baseScript) {
+      document.head.appendChild(baseScript);
+    }
     latexAssetsLoaded = true;
   }
 
-  container.replaceChildren(generator.domFragment());
+  const shadowRoot = container.shadowRoot ?? container.attachShadow({ mode: "open" });
+  const page = document.createElement("div");
+  page.className = "page";
+  page.append(generator.domFragment());
+
+  const shadowStyles = document.createElement("style");
+  shadowStyles.textContent = `
+    .page {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto;
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+      margin: 0;
+      padding: 0;
+      color: inherit;
+      text-align: left;
+    }
+
+    .body {
+      grid-column: 1;
+      grid-row: 1;
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .katex-display {
+      max-width: 100%;
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+  `;
+  shadowRoot.replaceChildren(...latexStylesheets, shadowStyles, page);
   generator.applyLengthsAndGeometryToDom(container);
+  container.style.setProperty("--size", "14pt");
 };
 
 const renderArticle = async (format = "markdown") => {

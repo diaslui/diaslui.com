@@ -50,11 +50,25 @@
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <style>
       .latex-preview {
-        background: #fff;
-        color: #171717;
+        --latex-surface: #fff;
+        --latex-ink: #171717;
+        background: var(--latex-surface);
+        color: var(--latex-ink);
         min-height: 8rem;
         overflow-x: auto;
-        padding: 1.5rem;
+        padding: clamp(1rem, 3vw, 2rem);
+        font-size: 18px;
+      }
+
+      .dark .latex-preview {
+        --latex-surface: #1e1e25;
+        --latex-ink: #e2e8f0;
+      }
+
+      @media (max-width: 640px) {
+        .latex-preview {
+          padding: 1rem;
+        }
       }
     </style>
 

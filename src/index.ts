@@ -2,6 +2,7 @@ import express from "express";
 import process from "node:process";
 import path from "path";
 import { fileURLToPath } from "url";
+import { existsSync } from "node:fs";
 import redis  from "./redis.js";
 import apiRoutes from "./services/api/routes.js";
 import coreRoutes from "./services/core/routes.js";
@@ -10,7 +11,10 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const __rootdir = path.join(__dirname, "..");
 
-process.loadEnvFile(path.join(__rootdir, ".env"));
+const envFile = path.join(__rootdir, ".env");
+if (existsSync(envFile)) {
+  process.loadEnvFile(envFile);
+}
 
 redis.start(
   process.env.UPSTASH_REDIS_REST_URL,

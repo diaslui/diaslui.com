@@ -107,7 +107,7 @@ router.get("/read/:postId", async (req: Request, res: Response) => {
       }>;
       const article = articles.find((item) => {
         const articleId = item.filename.replace(/\.(md|tex)$/i, "");
-        return articleId === postId || item.id === postId;
+        return articleId === postId || item.filename === postId || item.id === postId;
       });
 
       if (article) {

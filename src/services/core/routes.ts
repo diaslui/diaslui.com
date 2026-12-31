@@ -91,11 +91,44 @@ router.get("/problems/:problemId", async (req: Request, res: Response) => {
 });
 
 router.get("/read/:postId", async (req: Request, res: Response) => {
-  const url = `https://raw.githubusercontent.com/luiisp/blog-storage-diaslui.com/refs/heads/master/posts/${encodeURIComponent(
-    req.params.postId.toString(),
-  )}.md`;
+  const baseUrl =
+    "https://raw.githubusercontent.com/luiisp/blog-storage-diaslui.com/refs/heads/master/posts/";
+  const postId = req.params.postId.toString();
+  let filename = `${postId}.md`;
+  let format = "markdown";
 
-  const articleRequest = await fetch(url);
+  try {
+    const indexResponse = await fetch(`${baseUrl}index.json`);
+    if (indexResponse.ok) {
+      const articles = (await indexResponse.json()) as Array<{
+        filename: string;
+        format?: string;
+        id?: string;
+      }>;
+      const article = articles.find((item) => {
+        const articleId = item.filename.replace(/\.(md|tex)$/i, "");
+        return articleId === postId || item.id === postId;
+      });
+
+      if (article) {
+        filename = article.filename;
+        format = article.format ?? "markdown";
+      }
+    }
+  } catch (error) {
+    console.warn("Failed to load article index; falling back to Markdown", error);
+  }
+
+  if (format !== "markdown" && format !== "latex") {
+    res.status(500).send(`Unsupported post format: ${format}`);
+    return;
+  }
+
+  const encodedFilename = filename
+    .split("/")
+    .map((part) => encodeURIComponent(part))
+    .join("/");
+  const articleRequest = await fetch(`${baseUrl}${encodedFilename}`);
 
   if (!articleRequest.ok) {
     res.status(404).render("404");
@@ -109,6 +142,7 @@ router.get("/read/:postId", async (req: Request, res: Response) => {
     return;
   }
   const { header, body } = result;
+  header.format = format;
   const thumb =
     "https://raw.githubusercontent.com/luiisp/blog-storage-diaslui.com/refs/heads/master" +
     header.image;

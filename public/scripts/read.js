@@ -51,11 +51,151 @@ const generateTOC = () => {
   });
 };
 
-const renderArticle = () => {
+let latexJsPromise;
+let latexAssetsLoaded = false;
+
+class ArticleLatexMacros {
+  static args = { rule: ["H", "r", "r"] };
+
+  constructor(generator) {
+    this.generator = generator;
+  }
+
+  rule(width, height) {
+    const element = this.generator.createElement("span");
+    const widthValue = /width/.test(width) ? "100%" : this.safeLength(width, "100%");
+    const heightValue = this.safeLength(height, "0.4pt");
+    element.setAttribute("aria-hidden", "true");
+    element.style.display = "inline-block";
+    element.style.width = widthValue;
+    element.style.height = heightValue;
+    element.style.backgroundColor = "currentColor";
+    element.style.verticalAlign = "middle";
+    return [element];
+  }
+
+  safeLength(value, fallback) {
+    const length = value.trim();
+    return /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:pt|px|mm|cm|in|em|ex|%)$/.test(length)
+      ? length
+      : fallback;
+  }
+}
+
+function removeLatexCommandBlock(source, commandName) {
+  const commandPattern = new RegExp(`\\\\${commandName}\\s*\\{`);
+  const match = commandPattern.exec(source);
+  if (!match) return source;
+
+  const openBrace = source.indexOf("{", match.index);
+  let depth = 0;
+  for (let index = openBrace; index < source.length; index += 1) {
+    if (source[index] === "\\") {
+      index += 1;
+    } else if (source[index] === "{") {
+      depth += 1;
+    } else if (source[index] === "}" && --depth === 0) {
+      return source.slice(0, match.index) + source.slice(index + 1);
+    }
+  }
+
+  return source;
+}
+
+function normalizeLatexPreviewSpacing(source) {
+  let normalized = "";
+  for (let index = 0; index < source.length;) {
+    if (source.startsWith("\\verb", index)) {
+      let delimiterIndex = index + 5;
+      if (source[delimiterIndex] === "*") delimiterIndex += 1;
+      const delimiter = source[delimiterIndex];
+      const closingIndex = delimiter ? source.indexOf(delimiter, delimiterIndex + 1) : -1;
+      if (closingIndex !== -1) {
+        normalized += source.slice(index, closingIndex + 1);
+        index = closingIndex + 1;
+        continue;
+      }
+    }
+
+    if (source.startsWith("\\;", index)) {
+      normalized += "\\,";
+      index += 2;
+      continue;
+    }
+
+    normalized += source[index];
+    index += 1;
+  }
+  return normalized;
+}
+
+function prepareLatexPreviewSource(source) {
+  return normalizeLatexPreviewSpacing(removeLatexCommandBlock(source, "lstset")
+    .replace(/\\begin\s*\{\s*lstlisting\*?\s*\}(?:\s*\[[^\]]*\])?([\s\S]*?)\\end\s*\{\s*lstlisting\*?\s*\}/g, (_block, code) => {
+      const lines = code.replace(/^\r?\n/, "").replace(/\r?\n$/, "").split(/\r?\n/);
+      const delimiters = "|!+;@/:?%^~`#$&*_-=<>[](){}";
+      const renderedLines = lines.map((line) => {
+        const delimiter = [...delimiters].find((candidate) => !line.includes(candidate)) || "|";
+        return `\\verb${delimiter}${line || " "}${delimiter}`;
+      });
+      return `\\begin{quote}${renderedLines.length ? `\n${renderedLines.join("\\newline\n")}\n` : ""}\\end{quote}`;
+    }));
+}
+
+const renderLatexArticle = async (container, source) => {
+  container.classList.add("latex-preview");
+  latexJsPromise ??= import("https://cdn.jsdelivr.net/npm/latex.js/dist/latex.js")
+    .then(({ HtmlGenerator, parse }) => ({ HtmlGenerator, parse }));
+  const { HtmlGenerator, parse } = await latexJsPromise;
+  const generator = new HtmlGenerator({
+    hyphenate: false,
+    CustomMacros: ArticleLatexMacros,
+  });
+  let latexSource = ["parindent", "parskip"].reduce((currentSource, lengthName) => {
+    const declarationPattern = new RegExp(`\\\\newlength\\s*\\{\\s*\\\\${lengthName}\\s*\\}`);
+    const setLengthPattern = new RegExp(`(\\\\setlength\\s*\\{\\s*\\\\${lengthName}\\s*\\})`);
+    return declarationPattern.test(currentSource) || !setLengthPattern.test(currentSource)
+      ? currentSource
+      : currentSource.replace(setLengthPattern, (setLength) => `\\newlength{\\${lengthName}}\n${setLength}`);
+  }, prepareLatexPreviewSource(source));
+  const hasDocumentStart = /\\begin\s*\{\s*document\s*\}/.test(latexSource);
+  const hasDocumentEnd = /\\end\s*\{\s*document\s*\}/.test(latexSource);
+  if (hasDocumentStart && !hasDocumentEnd) {
+    latexSource += "\n\\end{document}";
+  }
+  parse(latexSource, { generator });
+
+  if (!latexAssetsLoaded) {
+    document.head.appendChild(
+      generator.stylesAndScripts("https://cdn.jsdelivr.net/npm/latex.js/dist/")
+    );
+    latexAssetsLoaded = true;
+  }
+
+  container.replaceChildren(generator.domFragment());
+  generator.applyLengthsAndGeometryToDom(container);
+};
+
+const renderArticle = async (format = "markdown") => {
   const container = document.getElementById("articleContent");
   const body = JSON.parse(
     document.getElementById("articleContent").textContent
   );
+
+  if (format === "latex") {
+    try {
+      await renderLatexArticle(container, body);
+    } catch (error) {
+      container.classList.add("latex-preview");
+      container.textContent = `LaTeX rendering error: ${error.message}`;
+    }
+    generateTOC();
+    return;
+  }
+
+  if (format !== "markdown") {
+    throw new Error(`Unsupported post format: ${format}`);
+  }
 
   marked.setOptions({
     highlight: function (code, lang) {

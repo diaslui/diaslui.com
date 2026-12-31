@@ -48,7 +48,7 @@ const showArticlesContainer = (articles, container) => {
       "https://raw.githubusercontent.com/luiisp/blog-storage-diaslui.com/refs/heads/master" +
       article.image;
     const a = document.createElement("a");
-    a.href = `/read/${article.filename.split(".md")[0]}`;
+    a.href = `/read/${encodeURIComponent(article.filename.replace(/\.(md|tex)$/i, ""))}`;
     a.classList =
       "ost-card bg-white dark:bg-subgdark border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden hover:shadow-xl hover:border-primary-500/50 transition-all duration-300 group";
 
@@ -112,7 +112,7 @@ const showArticlesContainerPinned = (articles, container) => {
       article.image;
 
     const a = document.createElement("a");
-    a.href = `/read/${article.filename.split(".md")[0]}`;
+    a.href = `/read/${encodeURIComponent(article.filename.replace(/\.(md|tex)$/i, ""))}`;
     a.classList =
       "post-card pinned-glow bg-white dark:bg-subgdark border-2 border-primary-500/50 dark:border-primary-500/30 rounded-2xl overflow-hidden transition-all duration-300 group";
     a.innerHTML = `

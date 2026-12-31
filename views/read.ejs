@@ -48,6 +48,15 @@
     <script src="/assets/scripts/global.js"></script>
     <script src="/assets/scripts/read.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+      .latex-preview {
+        background: #fff;
+        color: #171717;
+        min-height: 8rem;
+        overflow-x: auto;
+        padding: 1.5rem;
+      }
+    </style>
 
 </head>
 
@@ -160,7 +169,7 @@
     <%-include("./partials/footer")-%>
 
       <script>
-       renderArticle();
+        renderArticle(<%- JSON.stringify(header.format ?? "markdown") %>);
        updatePostMeta(<%- JSON.stringify(header) %>);
       </script>
 </body>
